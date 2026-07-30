@@ -11,6 +11,7 @@ from cleanlab.dataset import (
     rank_classes_by_label_quality,
     overall_label_health_score,
     overall_label_signal_pvalue,
+    label_signal_pvalue,
 )
 from cleanlab.count import estimate_joint, num_label_issues, compute_confident_joint
 
@@ -579,6 +580,40 @@ def _make_pred_probs_labels(n=400, num_classes=4, signal=True, seed=0):
     exp_logits = np.exp(logits - logits.max(axis=1, keepdims=True))
     pred_probs = exp_logits / exp_logits.sum(axis=1, keepdims=True)
     return pred_probs, labels
+
+
+class TestLabelSignalPvaluePureFunction:
+    """The pure kernel must be usable and testable without pred_probs or any Datalab coupling."""
+
+    def test_matches_overall_wrapper(self):
+        pred_probs, labels = _make_pred_probs_labels(signal=True, seed=0)
+        expected = overall_label_signal_pvalue(labels=labels, pred_probs=pred_probs, verbose=False)
+        assert label_signal_pvalue(pred_probs.argmax(axis=1), labels) == expected
+
+    def test_perfect_predictions_give_tiny_pvalue(self):
+        labels = np.array([0, 1, 2] * 40)
+        assert label_signal_pvalue(labels.copy(), labels) < 1e-6
+
+    def test_pure_noise_not_detected(self):
+        pred_probs, labels = _make_pred_probs_labels(signal=False, seed=0)
+        assert label_signal_pvalue(pred_probs.argmax(axis=1), labels) > 0.05
+
+    def test_is_a_valid_probability(self):
+        pred_probs, labels = _make_pred_probs_labels(seed=3)
+        p_value = label_signal_pvalue(pred_probs.argmax(axis=1), labels)
+        assert 0.0 <= p_value <= 1.0
+
+    def test_shape_mismatch_raises(self):
+        with pytest.raises(ValueError, match="same shape"):
+            label_signal_pvalue(np.array([0, 1, 2]), np.array([0, 1]))
+
+    def test_non_1d_raises(self):
+        with pytest.raises(ValueError, match="1D"):
+            label_signal_pvalue(np.zeros((4, 2), dtype=int), np.zeros((4, 2), dtype=int))
+
+    def test_empty_raises(self):
+        with pytest.raises(ValueError, match="at least one example"):
+            label_signal_pvalue(np.array([], dtype=int), np.array([], dtype=int))
 
 
 class TestOverallLabelSignalPvalue:

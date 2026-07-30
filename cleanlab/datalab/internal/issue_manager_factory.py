@@ -31,6 +31,7 @@ from cleanlab.datalab.internal.issue_manager import (
     DataValuationIssueManager,
     IssueManager,
     LabelIssueManager,
+    LabelSignalIssueManager,
     NearDuplicateIssueManager,
     NonIIDIssueManager,
     ClassImbalanceIssueManager,
@@ -54,6 +55,7 @@ REGISTRY: Dict[Task, Dict[str, Type[IssueManager]]] = {
         "underperforming_group": UnderperformingGroupIssueManager,
         "data_valuation": DataValuationIssueManager,
         "null": NullIssueManager,
+        "label_signal": LabelSignalIssueManager,
     },
     Task.REGRESSION: {
         "label": RegressionLabelIssueManager,
@@ -89,6 +91,7 @@ Currently, the following issue managers are registered by default for a given ta
     - ``"underperforming_group"``: :py:class:`UnderperformingGroupIssueManager <cleanlab.datalab.internal.issue_manager.underperforming_group.UnderperformingGroupIssueManager>`
     - ``"data_valuation"``: :py:class:`DataValuationIssueManager <cleanlab.datalab.internal.issue_manager.data_valuation.DataValuationIssueManager>`
     - ``"null"``: :py:class:`NullIssueManager <cleanlab.datalab.internal.issue_manager.null.NullIssueManager>`
+    - ``"label_signal"``: :py:class:`LabelSignalIssueManager <cleanlab.datalab.internal.issue_manager.label_signal.LabelSignalIssueManager>`
 
 - Regression:
 
@@ -245,6 +248,7 @@ def list_default_issue_types(task: Task) -> List[str]:
             "non_iid",
             "class_imbalance",
             "underperforming_group",
+            "label_signal",
         ],
         Task.REGRESSION: [
             "null",

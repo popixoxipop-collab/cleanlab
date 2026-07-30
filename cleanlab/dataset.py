@@ -358,6 +358,76 @@ def overall_label_health_score(
     return health_score
 
 
+def label_signal_pvalue(predictions, labels) -> float:
+    """Returns the exact p-value for the null hypothesis H0 = "the labels carry no information
+    beyond the class prior", given per-example out-of-sample ``predictions``.
+
+    This is the pure statistical kernel underlying
+    `~cleanlab.dataset.overall_label_signal_pvalue` (which additionally accepts ``pred_probs`` and
+    prints a verdict) and
+    :py:class:`LabelSignalIssueManager <cleanlab.datalab.internal.issue_manager.label_signal.LabelSignalIssueManager>`
+    (which runs it inside :py:meth:`Datalab.find_issues <cleanlab.datalab.datalab.Datalab.find_issues>`).
+    It is deliberately kept free of any I/O, printing, or ``Datalab`` coupling so that it can be
+    tested and reused directly.
+
+    Conditional on the out-of-sample ``predictions``, under H0 each per-example match indicator
+    ``1[predictions_i == labels_i]`` is an independent Bernoulli trial whose success probability is
+    the empirical prior of the predicted class. The number of correct predictions is therefore
+    exactly Poisson-binomial distributed under H0, and its survival function is an *exact* p-value:
+    no concentration-inequality slack and no Monte Carlo / permutation sampling.
+
+    Note
+    ----
+    Runtime is O(n_samples^2) -- a sequential Poisson-binomial convolution over the per-example
+    match probabilities -- *not* O(n_samples) or O(n_samples * n_classes), so it can become slow on
+    very large datasets (tens of thousands of examples or more). A grouped-by-class convolution or a
+    DFT-based Poisson-binomial algorithm (e.g. Fernandez & Williams, 2010) could bring this down to
+    roughly O(n_samples * n_classes) or O(n_samples log n_samples) respectively; neither is
+    implemented here.
+
+    Parameters
+    ----------
+    predictions : np.ndarray
+        1D array of out-of-sample predicted class indices, e.g. ``pred_probs.argmax(axis=1)``.
+
+    labels : np.ndarray
+        1D array of given class labels, same length as ``predictions``.
+
+    Returns
+    -------
+    p_value : float
+        Exact p-value for P(number of correct predictions >= observed | H0). Small values indicate
+        the dataset carries a detectable label signal.
+    """
+    predictions = np.asarray(predictions)
+    labels = np.asarray(labels)
+    if predictions.shape != labels.shape:
+        raise ValueError(
+            f"predictions and labels must have the same shape, but got {predictions.shape} "
+            f"and {labels.shape}."
+        )
+    if predictions.ndim != 1:
+        raise ValueError("predictions and labels must be 1D arrays.")
+    num_examples = len(labels)
+    if num_examples == 0:
+        raise ValueError("predictions and labels must contain at least one example.")
+
+    classes = np.unique(labels)
+    prior = {int(c): float((labels == c).mean()) for c in classes}
+    match_prob = np.array([prior.get(int(p), 0.0) for p in predictions])
+    num_correct = int((predictions == labels).sum())
+
+    # Poisson-binomial pmf of the number of correct predictions under H0, via the standard
+    # convolution recurrence (O(n^2), see the Note above), then its survival function
+    # P(K >= num_correct).
+    dist = np.zeros(num_examples + 1)
+    dist[0] = 1.0
+    for p in match_prob:
+        dist[1:] = dist[1:] * (1.0 - p) + dist[:-1] * p
+        dist[0] *= 1.0 - p
+    return float(dist[num_correct:].sum())
+
+
 def overall_label_signal_pvalue(
     labels=None,
     pred_probs=None,
@@ -444,21 +514,7 @@ def overall_label_signal_pvalue(
     if num_examples == 0:
         raise ValueError("labels and pred_probs must contain at least one example.")
 
-    predictions = pred_probs.argmax(axis=1)
-    classes = np.unique(labels)
-    prior = {int(c): float((labels == c).mean()) for c in classes}
-    match_prob = np.array([prior.get(int(p), 0.0) for p in predictions])
-    num_correct = int((predictions == labels).sum())
-
-    # Poisson-binomial pmf of the number of correct predictions under H0, via the standard
-    # convolution recurrence (O(n^2), see the Note above), then its survival function
-    # P(K >= num_correct).
-    dist = np.zeros(num_examples + 1)
-    dist[0] = 1.0
-    for p in match_prob:
-        dist[1:] = dist[1:] * (1.0 - p) + dist[:-1] * p
-        dist[0] *= 1.0 - p
-    p_value = float(dist[num_correct:].sum())
+    p_value = label_signal_pvalue(predictions=pred_probs.argmax(axis=1), labels=labels)
 
     if verbose:
         verdict = "detected" if p_value <= delta else "NOT detected"

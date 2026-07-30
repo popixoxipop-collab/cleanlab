@@ -110,6 +110,7 @@ class TestDatalab:
             "non_iid",
             "class_imbalance",
             "underperforming_group",
+            "label_signal",
         ]
 
     def tmp_path(self):

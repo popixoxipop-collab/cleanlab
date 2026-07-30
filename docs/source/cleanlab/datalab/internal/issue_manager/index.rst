@@ -13,6 +13,7 @@ These are the issue managers that Datalab has registered.
 .. toctree::
     Base issue_manager module <issue_manager>
     label
+    label_signal
     outlier
     duplicate
     noniid

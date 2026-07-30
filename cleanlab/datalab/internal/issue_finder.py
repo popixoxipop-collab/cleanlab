@@ -50,6 +50,7 @@ _CLASSIFICATION_ARGS_DICT = {
     "data_valuation": ["features", "knn_graph"],
     "class_imbalance": [],
     "null": ["features"],
+    "label_signal": ["pred_probs"],
 }
 _REGRESSION_ARGS_DICT = {
     "label": ["features", "predictions"],
