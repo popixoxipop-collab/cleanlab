@@ -615,6 +615,51 @@ class TestLabelSignalPvaluePureFunction:
         with pytest.raises(ValueError, match="at least one example"):
             label_signal_pvalue(np.array([], dtype=int), np.array([], dtype=int))
 
+    def test_string_labels_raise_value_error(self):
+        # Previously the int() cast on a string label surfaced as an opaque
+        # "invalid literal for int() with base 10" ValueError.
+        predictions = np.array([0, 1, 0, 1])
+        labels = np.array(["cat", "dog", "cat", "dog"])
+        with pytest.raises(ValueError, match="Labels cannot be strings"):
+            label_signal_pvalue(predictions, labels)
+
+    def test_object_dtype_string_labels_raise_value_error(self):
+        predictions = np.array([0, 1, 0, 1])
+        labels = np.array(["cat", "dog", "cat", "dog"], dtype=object)
+        with pytest.raises(ValueError, match="Labels cannot be strings"):
+            label_signal_pvalue(predictions, labels)
+
+    def test_string_predictions_raise_value_error(self):
+        predictions = np.array(["cat", "dog", "cat", "dog"])
+        labels = np.array([0, 1, 0, 1])
+        with pytest.raises(ValueError, match="Predictions cannot be strings"):
+            label_signal_pvalue(predictions, labels)
+
+    def test_non_integer_labels_raise_value_error(self):
+        # Previously an uncaught TypeError from int()/np.unique on non-castable objects.
+        predictions = np.array([0, 1, 0, 1])
+        labels = np.array([None, 1, 0, 1], dtype=object)
+        with pytest.raises(ValueError, match="must be zero-indexed integers"):
+            label_signal_pvalue(predictions, labels)
+
+    def test_fractional_labels_raise_value_error(self):
+        predictions = np.array([0, 1, 0, 1])
+        labels = np.array([0.0, 1.5, 0.0, 1.0])
+        with pytest.raises(ValueError, match="must be zero-indexed integers"):
+            label_signal_pvalue(predictions, labels)
+
+    def test_float_labels_holding_exact_integers_are_accepted(self):
+        predictions = np.array([0, 1, 0, 1])
+        labels = np.array([0.0, 1.0, 0.0, 1.0])
+        p_value = label_signal_pvalue(predictions, labels)
+        assert 0.0 <= p_value <= 1.0
+
+    def test_string_labels_raise_value_error_through_wrapper(self):
+        pred_probs = np.array([[0.9, 0.1], [0.2, 0.8], [0.7, 0.3], [0.1, 0.9]])
+        labels = np.array(["cat", "dog", "cat", "dog"])
+        with pytest.raises(ValueError, match="Labels cannot be strings"):
+            overall_label_signal_pvalue(labels=labels, pred_probs=pred_probs, verbose=False)
+
 
 class TestOverallLabelSignalPvalue:
     def test_pure_noise_not_detected(self):

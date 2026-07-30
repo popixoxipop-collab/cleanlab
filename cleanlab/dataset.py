@@ -358,6 +358,38 @@ def overall_label_health_score(
     return health_score
 
 
+def _assert_integer_class_indices(array: np.ndarray, name: str) -> None:
+    """Validates that ``array`` holds integer class indices, raising a clear ``ValueError`` if not.
+
+    The error phrasing deliberately mirrors
+    `~cleanlab.internal.validation.assert_valid_class_labels` so that a bad-label failure here
+    looks the same as everywhere else in cleanlab. Without this check, non-integer-castable input
+    surfaces much later as an uninformative ``TypeError`` from ``np.unique`` or an
+    ``invalid literal for int()`` ``ValueError`` from the class-prior lookup.
+
+    A dedicated check is used rather than calling ``assert_valid_class_labels`` directly because
+    that helper also enforces constraints which do not apply here (at least 2 classes present,
+    and it is only meaningful for labels rather than for predictions).
+    """
+    is_string_dtype = array.dtype.kind in ("U", "S")
+    is_object_holding_strings = array.dtype.kind == "O" and any(
+        isinstance(element, str) for element in array
+    )
+    if is_string_dtype or is_object_holding_strings:
+        raise ValueError(
+            f"{name} cannot be strings, they must be zero-indexed integers corresponding to "
+            f"class indices."
+        )
+    if np.issubdtype(array.dtype, np.integer):
+        return
+    try:  # allow float arrays that happen to hold exact integers, e.g. np.array([0.0, 1.0])
+        is_integral = bool(np.equal(np.mod(array, 1), 0).all())
+    except TypeError:
+        is_integral = False
+    if not is_integral:
+        raise ValueError(f"{name} must be zero-indexed integers corresponding to class indices.")
+
+
 def label_signal_pvalue(predictions, labels) -> float:
     """Returns the exact p-value for the null hypothesis H0 = "the labels carry no information
     beyond the class prior", given per-example out-of-sample ``predictions``.
@@ -398,6 +430,12 @@ def label_signal_pvalue(predictions, labels) -> float:
     p_value : float
         Exact p-value for P(number of correct predictions >= observed | H0). Small values indicate
         the dataset carries a detectable label signal.
+
+    Raises
+    ------
+    ValueError
+        If ``predictions`` and ``labels`` do not have the same 1D shape, are empty, or do not hold
+        zero-indexed integer class indices (e.g. string labels).
     """
     predictions = np.asarray(predictions)
     labels = np.asarray(labels)
@@ -411,6 +449,8 @@ def label_signal_pvalue(predictions, labels) -> float:
     num_examples = len(labels)
     if num_examples == 0:
         raise ValueError("predictions and labels must contain at least one example.")
+    _assert_integer_class_indices(labels, "Labels")
+    _assert_integer_class_indices(predictions, "Predictions")
 
     classes = np.unique(labels)
     prior = {int(c): float((labels == c).mean()) for c in classes}
