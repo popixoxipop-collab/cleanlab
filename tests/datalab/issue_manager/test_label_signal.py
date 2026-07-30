@@ -136,7 +136,12 @@ class TestLabelSignalIssueManagerInDatalab:
         )
 
     def test_runs_via_datalab_find_issues(self):
-        from cleanlab import Datalab
+        # Import from the canonical module, not the `cleanlab` top-level re-export:
+        # tests/datalab/test_init.py reloads `cleanlab` under a mocked ImportError and
+        # leaves cleanlab.Datalab as a DatalabUnavailable stub for the rest of the
+        # session. Sibling datalab tests import from cleanlab.datalab.datalab for the
+        # same reason.
+        from cleanlab.datalab.datalab import Datalab
 
         rng = np.random.RandomState(SEED)
         N, K = 150, 3
